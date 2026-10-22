@@ -1,5 +1,6 @@
 package io.github.szlynn.fitlogiq.ui.components
 
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,11 +26,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private const val ITEM_HEIGHT_DP = 44
+private val ITEM_HEIGHT: Dp = 48.dp
+
+// Number of visible items in the picker. Must be odd so there is a clear centre slot.
 private const val VISIBLE_ITEMS = 5
-private const val PADDING_ITEMS = VISIBLE_ITEMS / 2  // 2 padding items on each side
+
+// Number of empty padding items added before the first real value and after the last.
+// This allows the first and last real values to scroll to the centre.
+private const val PADDING = VISIBLE_ITEMS / 2  // = 2
 
 @Composable
 fun DurationPickerDialog(
@@ -39,22 +46,32 @@ fun DurationPickerDialog(
     onConfirm: (hours: Int, minutes: Int, seconds: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // initialFirstVisibleItemIndex points to the padding item before the real first item,
-    // so we offset by PADDING_ITEMS to land on the correct value.
+    // The list layout is: [2 padding] [0..max] [2 padding]
+    // To show value V centred, the first visible item must be the padding item at index (V + PADDING - PADDING) = V.
+    // But since padding items come first, the real value V is at list index (PADDING + V).
+    // After snap, firstVisibleItemIndex points to the top-left visible item.
+    // The centred item is at firstVisibleItemIndex + PADDING.
+    // So: selectedValue = firstVisibleItemIndex + PADDING - PADDING = firstVisibleItemIndex
+    // Wait — let's be precise:
+    //
+    // List indices:  0       1       2       3       4       5       ...   PADDING+count   PADDING+count+1
+    // Contents:   [pad]   [pad]   [ 0 ]   [ 1 ]   [ 2 ]   [ 3 ]   ...   [count-1]       [pad]   [pad]
+    //
+    // To centre value V: scroll so that index (PADDING + V) is in the centre slot.
+    // Centre slot = firstVisibleItemIndex + PADDING (0-based from top of visible area).
+    // So: PADDING + V = firstVisibleItemIndex + PADDING  →  V = firstVisibleItemIndex.
+    //
+    // Initial scroll: to show value V centred, set initialFirstVisibleItemIndex = V.
+    // (Because the centre slot = index 0 + PADDING = PADDING, and we want PADDING+V there,
+    //  so firstVisible = PADDING + V - PADDING = V.) ✓
+
     val hourState = rememberLazyListState(initialFirstVisibleItemIndex = hours)
     val minuteState = rememberLazyListState(initialFirstVisibleItemIndex = minutes)
     val secondState = rememberLazyListState(initialFirstVisibleItemIndex = seconds)
 
-    // The first visible item index includes the leading padding items, so subtract them.
-    val selectedHour by remember {
-        derivedStateOf { (hourState.firstVisibleItemIndex - PADDING_ITEMS).coerceAtLeast(0) }
-    }
-    val selectedMinute by remember {
-        derivedStateOf { (minuteState.firstVisibleItemIndex - PADDING_ITEMS).coerceAtLeast(0) }
-    }
-    val selectedSecond by remember {
-        derivedStateOf { (secondState.firstVisibleItemIndex - PADDING_ITEMS).coerceAtLeast(0) }
-    }
+    val selectedHour by remember { derivedStateOf { hourState.firstVisibleItemIndex.coerceIn(0, 23) } }
+    val selectedMinute by remember { derivedStateOf { minuteState.firstVisibleItemIndex.coerceIn(0, 59) } }
+    val selectedSecond by remember { derivedStateOf { secondState.firstVisibleItemIndex.coerceIn(0, 59) } }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -73,26 +90,11 @@ fun DurationPickerDialog(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PickerColumn(
-                    state = hourState,
-                    count = 24,
-                    label = "h",
-                    selectedIndex = selectedHour,
-                )
+                PickerColumn(state = hourState, count = 24, label = "h", selectedIndex = selectedHour)
                 Text(":", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 4.dp))
-                PickerColumn(
-                    state = minuteState,
-                    count = 60,
-                    label = "min",
-                    selectedIndex = selectedMinute,
-                )
+                PickerColumn(state = minuteState, count = 60, label = "min", selectedIndex = selectedMinute)
                 Text(":", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 4.dp))
-                PickerColumn(
-                    state = secondState,
-                    count = 60,
-                    label = "sec",
-                    selectedIndex = selectedSecond,
-                )
+                PickerColumn(state = secondState, count = 60, label = "sec", selectedIndex = selectedSecond)
             }
         },
     )
@@ -105,8 +107,12 @@ private fun PickerColumn(
     label: String,
     selectedIndex: Int,
 ) {
-    val itemHeight = ITEM_HEIGHT_DP.dp
-    val listHeight = itemHeight * VISIBLE_ITEMS
+    val snapFling = rememberSnapFlingBehavior(lazyListState = state)
+    val columnWidth = 52.dp
+    val listHeight = ITEM_HEIGHT * VISIBLE_ITEMS
+    // The centre indicator lines sit around the middle slot of the visible area
+    val centerTop = ITEM_HEIGHT * PADDING
+    val centerBottom = ITEM_HEIGHT * (PADDING + 1)
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
@@ -116,53 +122,50 @@ private fun PickerColumn(
         )
         Spacer(Modifier.height(4.dp))
 
-        Box {
+        Box(modifier = Modifier.width(columnWidth).height(listHeight)) {
             LazyColumn(
                 state = state,
-                modifier = Modifier
-                    .height(listHeight)
-                    .width(48.dp),
+                flingBehavior = snapFling,
+                modifier = Modifier.height(listHeight).width(columnWidth),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Leading padding so the first real value can be centered
-                items(PADDING_ITEMS) {
-                    Spacer(Modifier.height(itemHeight))
+                // Leading padding – lets value 0 scroll to centre
+                items(PADDING) {
+                    Spacer(Modifier.height(ITEM_HEIGHT).width(columnWidth))
                 }
                 items(count) { index ->
                     val isSelected = index == selectedIndex
-                    Text(
-                        text = index.toString().padStart(2, '0'),
+                    Box(
                         modifier = Modifier
-                            .height(itemHeight)
-                            .width(48.dp)
-                            .alpha(if (isSelected) 1f else 0.4f),
-                        style = if (isSelected) {
-                            MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                        } else {
-                            MaterialTheme.typography.bodyMedium
-                        },
-                        textAlign = TextAlign.Center,
-                    )
+                            .height(ITEM_HEIGHT)
+                            .width(columnWidth),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = index.toString().padStart(2, '0'),
+                            modifier = Modifier.alpha(if (isSelected) 1f else 0.35f),
+                            style = if (isSelected) {
+                                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            } else {
+                                MaterialTheme.typography.bodyMedium
+                            },
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
-                // Trailing padding so the last real value can be centered
-                items(PADDING_ITEMS) {
-                    Spacer(Modifier.height(itemHeight))
+                // Trailing padding – lets the last value scroll to centre
+                items(PADDING) {
+                    Spacer(Modifier.height(ITEM_HEIGHT).width(columnWidth))
                 }
             }
 
-            // Selection indicator lines around the center item
+            // Indicator lines around the centre slot
             HorizontalDivider(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(bottom = itemHeight / 2 + 1.dp)
-                    .width(48.dp),
+                modifier = Modifier.width(columnWidth).padding(top = centerTop),
                 color = MaterialTheme.colorScheme.primary,
             )
             HorizontalDivider(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(top = itemHeight / 2 + 1.dp)
-                    .width(48.dp),
+                modifier = Modifier.width(columnWidth).padding(top = centerBottom),
                 color = MaterialTheme.colorScheme.primary,
             )
         }
