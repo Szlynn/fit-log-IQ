@@ -1,6 +1,5 @@
 package io.github.szlynn.fitlogiq.ui.running
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,22 +15,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -121,10 +115,7 @@ fun RunLogScreen(
                         items(uiState.runs, key = { it.id }) { run ->
                             RunCard(
                                 run = run,
-                                onEditClick = {
-                                    navController.navigate("log_run/${run.id}")
-                                },
-                                onDeleteClick = { viewModel.onDeleteRequest(run) },
+                                onClick = { navController.navigate("log_run/${run.id}") },
                             )
                         }
                     }
@@ -132,37 +123,17 @@ fun RunLogScreen(
             }
         }
     }
-
-    // Delete confirmation dialog
-    uiState.pendingDeleteRun?.let { run ->
-        AlertDialog(
-            onDismissRequest = viewModel::onDeleteDismiss,
-            title = { Text("Delete run?") },
-            text = {
-                val date = LocalDate.ofEpochDay(run.date).format(DATE_FORMATTER)
-                Text("Delete the run from $date? This cannot be undone.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = viewModel::onDeleteConfirm,
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::onDeleteDismiss) { Text("Cancel") }
-            },
-        )
-    }
 }
 
 @Composable
 private fun RunCard(
     run: RunEntity,
-    onEditClick: () -> Unit,
-    onDeleteClick: () -> Unit,
+    onClick: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Row(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -204,7 +175,6 @@ private fun RunCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                // Sub-label for race name or training plan day
                 val subLabel = when (run.type) {
                     RunType.RACE -> run.raceName
                     else -> null
@@ -216,18 +186,6 @@ private fun RunCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-
-            // Actions
-            IconButton(onClick = onEditClick) {
-                Icon(Icons.Default.Edit, contentDescription = "Edit")
-            }
-            IconButton(onClick = onDeleteClick) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = "Delete",
-                    tint = MaterialTheme.colorScheme.error,
-                )
             }
         }
     }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +71,7 @@ fun LogRunScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is LogRunEvent.NavigateBack -> navController.popBackStack()
+                is LogRunEvent.NavigateBackAfterDelete -> navController.popBackStack()
                 is LogRunEvent.ShowError -> { /* TODO: show snackbar */ }
             }
         }
@@ -223,6 +225,19 @@ fun LogRunScreen(
                 Text(if (uiState.isEditMode) "Save changes" else "Save run")
             }
 
+            // Delete button (edit mode only)
+            if (uiState.isEditMode) {
+                OutlinedButton(
+                    onClick = viewModel::onDeleteRequest,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text("Delete run")
+                }
+            }
+
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -267,6 +282,23 @@ fun LogRunScreen(
                 showDurationPicker = false
             },
             onDismiss = { showDurationPicker = false },
+        )
+    }
+
+    // Delete confirmation dialog
+    if (uiState.showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = viewModel::onDeleteDismiss,
+            title = { Text("Delete run?") },
+            text = { Text("This run will be permanently deleted. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = viewModel::onDeleteConfirm) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::onDeleteDismiss) { Text("Cancel") }
+            },
         )
     }
 }

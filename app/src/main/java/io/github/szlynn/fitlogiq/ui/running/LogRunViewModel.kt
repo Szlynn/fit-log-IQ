@@ -41,10 +41,13 @@ data class LogRunUiState(
     val distanceError: Boolean = false,
     val durationError: Boolean = false,
     val raceNameError: Boolean = false,
+    // Delete confirmation
+    val showDeleteConfirm: Boolean = false,
 )
 
 sealed interface LogRunEvent {
     data object NavigateBack : LogRunEvent
+    data object NavigateBackAfterDelete : LogRunEvent
     data class ShowError(val message: String) : LogRunEvent
 }
 
@@ -226,6 +229,27 @@ class LogRunViewModel @Inject constructor(
         viewModelScope.launch {
             trainingPlanRepository.updateDayStatus(dayId, DayStatus.SKIPPED)
             _events.emit(LogRunEvent.NavigateBack)
+        }
+    }
+
+    fun onDeleteRequest() {
+        _uiState.update { it.copy(showDeleteConfirm = true) }
+    }
+
+    fun onDeleteDismiss() {
+        _uiState.update { it.copy(showDeleteConfirm = false) }
+    }
+
+    fun onDeleteConfirm() {
+        _uiState.update { it.copy(showDeleteConfirm = false) }
+        val runId = editRunId ?: return
+        viewModelScope.launch {
+            val run = runRepository.getRunById(runId) ?: return@launch
+            if (run.trainingPlanDayId != null) {
+                trainingPlanRepository.updateDayStatus(run.trainingPlanDayId, DayStatus.PENDING)
+            }
+            runRepository.deleteRun(run)
+            _events.emit(LogRunEvent.NavigateBackAfterDelete)
         }
     }
 
